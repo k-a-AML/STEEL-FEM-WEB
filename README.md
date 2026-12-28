@@ -68,7 +68,7 @@ WebAssembly（Emscripten + Eigen3）でコンパイルした **Co-rotational 5 �
 
 ## 使い方
 
-[GitHub Pages]（https://k-a-aml.github.io/STEEL-FEM-WEB/）にアクセスすると、インストール不要でブラウザ上からそのまま実行できます（WebGL / WebAssembly 対応のモダンブラウザ推奨、PC・スマートフォン縦画面対応）。
+[GitHub Pages](https://k-a-aml.github.io/STEEL-FEM-WEB/)にアクセスすると、インストール不要でブラウザ上からそのまま実行できます（WebGL / WebAssembly 対応のモダンブラウザ推奨、PC・スマートフォン縦画面対応）。
 
 1. **試験体プリセット**（0〜3）を選択し、必要に応じて**載荷点スチフナ**・**横補剛**・**初期不整**を切り替えます。
 2. 載荷前に **「1次〜3次座屈モード」** ボタンで弾性座屈波形と $P_{\mathrm{cr}}$ を確認したあと、**「非線形解析結果」** に戻します。
