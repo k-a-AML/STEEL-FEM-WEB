@@ -68,29 +68,13 @@ WebAssembly（Emscripten + Eigen3）でコンパイルした **Co-rotational 5 �
 
 ## 使い方
 
-GitHub Pages（例：`https://k-a-aml.github.io/Steel-FEM-WEB/`）にアクセスすると、インストール不要でブラウザ上からそのまま実行できます（WebGL / WebAssembly 対応のモダンブラウザ推奨、PC・スマートフォン縦画面対応）。
+[GitHub Pages]（https://k-a-aml.github.io/STEEL-FEM-WEB/）にアクセスすると、インストール不要でブラウザ上からそのまま実行できます（WebGL / WebAssembly 対応のモダンブラウザ推奨、PC・スマートフォン縦画面対応）。
 
 1. **試験体プリセット**（0〜3）を選択し、必要に応じて**載荷点スチフナ**・**横補剛**・**初期不整**を切り替えます。
 2. 載荷前に **「1次〜3次座屈モード」** ボタンで弾性座屈波形と $P_{\mathrm{cr}}$ を確認したあと、**「非線形解析結果」** に戻します。
 3. **「▶ 自動載荷」**（または **「+1 Step」** / **「-1 Step」** による手動載荷・除荷）で解析を進めます。3D ビューはドラッグ（1 本指）で回転、ホイール（2 本指ピンチ）で拡大縮小でき、`[1]`〜`[4]` ボタンまたはキーボードの `1`〜`4` キーで視点を切り替えられます。
 4. 同じプリセット内でスチフナや横補剛を切り替えて再載荷すると、前回の $P\text{–}\delta$ 曲線がグレー線で残るため耐力差を直接比較できます。必要に応じてグラフ右上の **「横軸: 下縁δ / 載荷点δ」** 切替や **「CSV保存」** を使用してください。
 
----
-
-## ローカルビルド・実行方法（開発者向け）
-
-WebAssembly バイナリを再ビルドする場合は、[Emscripten](https://emscripten.org/) および [Eigen3](https://eigen.tuxfamily.org/) を用意したうえで、付属のバッチファイルを実行します。
-
-```bat
-C:\emsdk\emsdk_env.bat
-build_steel_wasm.bat C:\path\to\eigen
-```
-
-`steel_shell_wasm.js` と `steel_shell_wasm.wasm` が生成されたら、同フォルダで簡易 HTTP サーバーを起動してブラウザからアクセスします。
-
-```bash
-python -m http.server 8000
-```
 
 ---
 
