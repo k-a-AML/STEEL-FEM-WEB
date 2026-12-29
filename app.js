@@ -28,7 +28,7 @@ const PRESET_META = [
         id: 2,
         title: '2. フランジ局部座屈 (FLB)',
         subtitle: 'H-240×240×5×4 / L=2.4m / 4点曲げ',
-        desc: '幅厚比 b/tf=30 の広幅薄肉フランジ（SM490）。純曲げ区間の上フランジ先端に明瞭な波打ち局部座屈とポスト座屈挙動が発生します。',
+        desc: '幅厚比 b/tf=30（AIJ・AISC定義 (B/2)/tf）の広幅薄肉フランジ（SM490, F=325MPa）。純曲げ区間の上フランジ先端に明瞭な波打ち局部座屈とポスト座屈挙動が発生します。',
         defaultImp: 1.0 / 400.0,
         defaultStiff: 1,
         defaultBrace: 1,
@@ -37,7 +37,7 @@ const PRESET_META = [
         id: 3,
         title: '3. ウェブ座屈・スチフナ比較',
         subtitle: 'H-400×150×4×12 / L=2.4m / スチフナ無',
-        desc: '薄肉ウェブ (h/tw=94)。載荷点スチフナを ON/OFF 切替して、ウェブクリッピング抑止と約2.2倍の耐力差を比較できます。',
+        desc: '薄肉ウェブ (hw/tw=94, SS400 F=235MPa)。載荷点スチフナを ON/OFF 切替して、ウェブクリッピング抑止と約2.2倍の耐力差を比較できます。',
         defaultImp: 1.0 / 600.0,
         defaultStiff: 0,
         defaultBrace: 1,
@@ -277,6 +277,7 @@ function rebuildLabRig(tel) {
             const saddleH = 0.024;
             const pistonH = 0.28;
 
+            // 載荷板の材軸幅 74 mm は3D視覚表現用（FEMソルバー上は単一断面への線載荷 lb=0 として評価）
             const plate = new THREE.Mesh(new THREE.BoxGeometry(B * 1.06, plateH, 0.074), plateMat);
             plate.position.set(0, 0.5 * plateH, 0);
             mover.add(plate);
