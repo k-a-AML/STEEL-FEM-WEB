@@ -9,8 +9,8 @@ const PRESET_META = [
     {
         id: 0,
         title: '0. 曲げ塑性ヒンジ型',
-        subtitle: 'H-300×150×6.5×9 / L=3.0m / 横補剛・スチフナ有',
-        desc: 'コンパクト断面＋横補剛。Chaboche+Voce複合硬化則により、全塑性耐力到達後の繰返し載荷・除荷でバウシンガー効果と飽和履歴ループを再現します。',
+        subtitle: 'H-300×150×6.5×9 / L=3.0m / 4点曲げ・横補剛有',
+        desc: 'コンパクト断面＋4点曲げ純曲げ区間。降伏棚付きChaboche+Voce複合硬化則により、理論耐力(Py・Pp)への整合と繰返し載荷時のバウシンガー効果を再現します。',
         defaultImp: 0.0,
         defaultStiff: 1,
         defaultBrace: 1,
