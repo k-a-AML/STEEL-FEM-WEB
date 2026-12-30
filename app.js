@@ -1,6 +1,7 @@
 // app.js
 // H形鋼梁 大変形・座屈非線形シェルFEM Web シミュレータ (Three.js + Web Worker)
 // [2026-12-28] 更新: Chaboche+Voce繰返し履歴対応・両側δ軸(δ<0対応)・軸ラベル重なり解消・下縁δ/載荷点δ切替・Pp/Py基準線表示・同一プリセット比較履歴保持
+// [2026-12-31] 更新: 計算中・メッシュ生成中のモデル／条件変更ロック機能追加、プリセット3耐力比表記更新(約2.5倍)
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -37,7 +38,8 @@ const PRESET_META = [
         id: 3,
         title: '3. ウェブ座屈・スチフナ比較',
         subtitle: 'H-400×150×4×12 / L=2.4m / スチフナ無',
-        desc: '薄肉ウェブ (hw/tw=94, SS400 F=235MPa)。載荷点スチフナを ON/OFF 切替して、ウェブクリッピング抑止と約2.2倍の耐力差を比較できます。',
+        // [2026-12-31] 更新: 不等間隔メッシュ・全幅線載荷化に伴い耐力差表記を約2.5倍へ更新
+        desc: '薄肉ウェブ (hw/tw=94, SS400 F=235MPa)。載荷点スチフナを ON/OFF 切替して、ウェブクリッピング抑止と約2.5倍の耐力差を比較できます。',
         defaultImp: 1.0 / 600.0,
         defaultStiff: 0,
         defaultBrace: 1,
@@ -67,6 +69,7 @@ const state = {
     enableFullLateralBrace: 0,
 
     // 実行制御
+    wasmReady: false,        // [2026-12-31] 追加: Wasm初期化完了前の操作をブロック
     busy: false,
     autoRunning: false,
     telemetry: new Float32Array(32),
@@ -752,6 +755,10 @@ const els = {
     ampSlider: document.getElementById('rngBuckAmp'),
     ampVal: document.getElementById('valBuckAmp'),
     btnAuto: document.getElementById('btnAuto'),
+    // [2026-12-31] 追加: ロック制御対象ボタンの参照
+    btnStepPlus: document.getElementById('btnStepPlus'),
+    btnStepMinus: document.getElementById('btnStepMinus'),
+    btnReset: document.getElementById('btnReset'),
     btnChartX: document.getElementById('btnChartX'),
     btnExportCsv: document.getElementById('btnExportCsv'),
     valP: document.getElementById('valP'),
@@ -768,6 +775,26 @@ const els = {
 function setStatus(text, kind = 'idle') {
     els.status.textContent = text;
     els.status.dataset.kind = kind;
+}
+
+// [2026-12-31] 追加: 計算中・メッシュ生成中・自動載荷中のモデル／条件変更をUIレベルで完全ロック
+function isModelLocked() {
+    return !state.wasmReady || state.busy || state.autoRunning;
+}
+
+function syncControlLock() {
+    const locked = isModelLocked();
+    document.querySelectorAll('[data-preset], [data-buck]').forEach((btn) => {
+        btn.disabled = locked;
+    });
+    els.stiffToggle.disabled = locked;
+    els.braceToggle.disabled = locked;
+    els.impSelect.disabled = locked;
+    els.btnStepPlus.disabled = locked;
+    els.btnStepMinus.disabled = locked;
+    els.btnReset.disabled = locked;
+    // 自動載荷ボタンは「自動載荷中の一時停止」のみ許可し、Wasm読込中・メッシュ生成中・単発計算中は無効化
+    els.btnAuto.disabled = !state.wasmReady || (state.busy && !state.autoRunning);
 }
 
 function updateTelemetryUI() {
@@ -789,6 +816,7 @@ const worker = new Worker('./steel_fem_worker.js');
 worker.onmessage = (ev) => {
     const msg = ev.data;
     if (msg.type === 'loaded') {
+        state.wasmReady = true;
         setStatus('Wasm 準備完了', 'ok');
         initSelectedPreset(true);
         return;
@@ -798,6 +826,7 @@ worker.onmessage = (ev) => {
         state.busy = false;
         state.autoRunning = false;
         els.btnAuto.textContent = '▶ 自動載荷';
+        syncControlLock();
         setStatus(`エラー: ${msg.message}`, 'err');
         return;
     }
@@ -832,12 +861,14 @@ worker.onmessage = (ev) => {
             state.bucklingPreviewMode = m;
             syncBucklingButtons();
             state.busy = true;
+            syncControlLock();
             worker.postMessage({ type: 'previewBuckling', modeIdx: m, ampMm: state.bucklingAmpMm });
             return;
         }
 
         state.bucklingPreviewMode = -1;
         syncBucklingButtons();
+        syncControlLock();
         setStatus(`初期化完了 (${msg.computeMs.toFixed(0)} ms)`, 'ok');
         return;
     }
@@ -848,6 +879,7 @@ worker.onmessage = (ev) => {
         if (msg.rc !== 0) {
             state.autoRunning = false;
             els.btnAuto.textContent = '▶ 自動載荷';
+            syncControlLock();
             setStatus(`ステップ未収束 (rc=${msg.rc}) — 現状維持`, 'warn');
             return;
         }
@@ -869,11 +901,14 @@ worker.onmessage = (ev) => {
             if (state.telemetry[2] >= maxDisp) {
                 state.autoRunning = false;
                 els.btnAuto.textContent = '▶ 自動載荷';
+                syncControlLock();
                 setStatus('最大変位に到達', 'ok');
             } else {
+                syncControlLock();
                 requestAnimationFrame(() => requestStep(state.telemetry[21] || 1.0));
             }
         } else {
+            syncControlLock();
             setStatus(`解析完了 (${msg.computeMs.toFixed(0)} ms)`, 'ok');
         }
         return;
@@ -889,6 +924,7 @@ worker.onmessage = (ev) => {
         state.curveCurrent = [{ step: 0, deflBot: 0, deflLoad: 0, load: 0, ux: 0, twist: 0, maxVm: 0, maxPeeq: 0 }];
         applyMeshData(msg, false, false);
         updateTelemetryUI();
+        syncControlLock();
         setStatus('リセット完了', 'ok');
         return;
     }
@@ -897,19 +933,22 @@ worker.onmessage = (ev) => {
         state.busy = false;
         applyMeshData(msg, false, false);
         updateTelemetryUI();
+        syncControlLock();
         return;
     }
 
     if (msg.type === 'bucklingPreview') {
         state.busy = false;
         applyMeshData(msg, false, true);
+        syncControlLock();
         setStatus(`座屈モード ${msg.modeIdx + 1} プレビュー表示中`, 'info');
         return;
     }
 };
 
 function initSelectedPreset(usePresetDefaults) {
-    if (state.busy) return;
+    // [2026-12-31] 改修: ロック中は再初期化を抑止
+    if (isModelLocked()) return;
     state.autoRunning = false;
     els.btnAuto.textContent = '▶ 自動載荷';
 
@@ -930,6 +969,7 @@ function initSelectedPreset(usePresetDefaults) {
     }
 
     state.busy = true;
+    syncControlLock();
     setStatus('メッシュ生成・座屈解析中...', 'busy');
     worker.postMessage({
         type: 'initPreset',
@@ -943,12 +983,13 @@ function initSelectedPreset(usePresetDefaults) {
 }
 
 function requestStep(deltaDispMm) {
-    if (state.busy) return;
+    if (!state.wasmReady || state.busy) return;
     if (state.bucklingPreviewMode >= 0) {
         state.bucklingPreviewMode = -1;
         syncBucklingButtons();
     }
     state.busy = true;
+    syncControlLock();
     setStatus(`解析中 (${deltaDispMm > 0 ? '+' : ''}${deltaDispMm.toFixed(1)} mm)...`, 'busy');
     worker.postMessage({
         type: 'step',
@@ -967,8 +1008,10 @@ function syncBucklingButtons() {
 // =========================================================================
 // イベントバインディング
 // =========================================================================
+// [2026-12-31] 改修: 計算中・初期化中のプリセット／条件変更を状態書換え前にブロック
 document.querySelectorAll('[data-preset]').forEach((btn) => {
     btn.addEventListener('click', () => {
+        if (isModelLocked()) return;
         state.presetId = Number(btn.dataset.preset);
         document.querySelectorAll('[data-preset]').forEach((b) => b.classList.toggle('active', b === btn));
         initSelectedPreset(true);
@@ -976,14 +1019,26 @@ document.querySelectorAll('[data-preset]').forEach((btn) => {
 });
 
 els.stiffToggle.addEventListener('change', () => {
+    if (isModelLocked()) {
+        els.stiffToggle.checked = Boolean(state.enableLoadStiffeners);
+        return;
+    }
     state.enableLoadStiffeners = els.stiffToggle.checked ? 1 : 0;
     initSelectedPreset(false);
 });
 els.braceToggle.addEventListener('change', () => {
+    if (isModelLocked()) {
+        els.braceToggle.checked = Boolean(state.enableFullLateralBrace);
+        return;
+    }
     state.enableFullLateralBrace = els.braceToggle.checked ? 1 : 0;
     initSelectedPreset(false);
 });
 els.impSelect.addEventListener('change', () => {
+    if (isModelLocked()) {
+        els.impSelect.value = String(state.imperfectionRatio);
+        return;
+    }
     state.imperfectionRatio = Number(els.impSelect.value);
     initSelectedPreset(false);
 });
@@ -992,30 +1047,30 @@ els.btnAuto.addEventListener('click', () => {
     if (state.autoRunning) {
         state.autoRunning = false;
         els.btnAuto.textContent = '▶ 自動載荷';
+        syncControlLock();
         return;
     }
+    if (!state.wasmReady || state.busy) return;
     state.autoRunning = true;
     els.btnAuto.textContent = '⏸ 一時停止';
+    syncControlLock();
     requestStep(state.telemetry[21] || 1.0);
 });
 
-document.getElementById('btnStepPlus').addEventListener('click', () => {
-    state.autoRunning = false;
-    els.btnAuto.textContent = '▶ 自動載荷';
+els.btnStepPlus.addEventListener('click', () => {
+    if (isModelLocked()) return;
     requestStep(state.telemetry[21] || 1.0);
 });
 
-document.getElementById('btnStepMinus').addEventListener('click', () => {
-    state.autoRunning = false;
-    els.btnAuto.textContent = '▶ 自動載荷';
+els.btnStepMinus.addEventListener('click', () => {
+    if (isModelLocked()) return;
     requestStep(-(state.telemetry[21] || 1.0));
 });
 
-document.getElementById('btnReset').addEventListener('click', () => {
-    if (state.busy) return;
-    state.autoRunning = false;
-    els.btnAuto.textContent = '▶ 自動載荷';
+els.btnReset.addEventListener('click', () => {
+    if (isModelLocked()) return;
     state.busy = true;
+    syncControlLock();
     worker.postMessage({ type: 'reset', deformationScale: state.deformationScale, displayMode: state.displayMode });
 });
 
@@ -1091,8 +1146,9 @@ document.querySelectorAll('[data-field]').forEach((btn) => {
         state.bucklingPreviewMode = -1;
         syncBucklingButtons();
         document.querySelectorAll('[data-field]').forEach((b) => b.classList.toggle('active', b === btn));
-        if (!state.busy) {
+        if (state.wasmReady && !state.busy) {
             state.busy = true;
+            syncControlLock();
             worker.postMessage({ type: 'refreshDisplay', displayMode: state.displayMode });
         }
     });
@@ -1118,19 +1174,21 @@ document.getElementById('chkRig').addEventListener('change', (e) => {
 els.scaleSlider.addEventListener('input', () => {
     state.deformationScale = Number(els.scaleSlider.value);
     els.scaleVal.textContent = `${state.deformationScale.toFixed(1)}x`;
-    if (!state.busy && state.bucklingPreviewMode < 0) {
+    if (state.wasmReady && !state.busy && state.bucklingPreviewMode < 0) {
         state.busy = true;
+        syncControlLock();
         worker.postMessage({ type: 'setScale', scale: state.deformationScale });
     }
 });
 
 document.querySelectorAll('[data-buck]').forEach((btn) => {
     btn.addEventListener('click', () => {
-        if (state.busy) return;
+        if (isModelLocked()) return;
         const m = Number(btn.dataset.buck);
         state.bucklingPreviewMode = m;
         syncBucklingButtons();
         state.busy = true;
+        syncControlLock();
         if (m < 0) {
             worker.postMessage({ type: 'refreshDisplay', displayMode: state.displayMode });
         } else {
@@ -1142,8 +1200,9 @@ document.querySelectorAll('[data-buck]').forEach((btn) => {
 els.ampSlider.addEventListener('input', () => {
     state.bucklingAmpMm = Number(els.ampSlider.value);
     els.ampVal.textContent = `${state.bucklingAmpMm.toFixed(0)} mm`;
-    if (!state.busy && state.bucklingPreviewMode >= 0) {
+    if (state.wasmReady && !state.busy && state.bucklingPreviewMode >= 0) {
         state.busy = true;
+        syncControlLock();
         worker.postMessage({ type: 'previewBuckling', modeIdx: state.bucklingPreviewMode, ampMm: state.bucklingAmpMm });
     }
 });
@@ -1221,5 +1280,6 @@ function animate() {
 animate();
 
 // Wasm ロード開始
+syncControlLock();
 setStatus('Wasm 読み込み中...', 'busy');
 worker.postMessage({ type: 'load' });
